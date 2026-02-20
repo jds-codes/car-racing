@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEON DRIFT — Night City Racer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Orbitron', monospace;
+    cursor: none;
+  }
+
+  #gameCanvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  /* ── HUD ── */
+  #hud {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    display: none;
+  }
+
+  #scoreBox {
+    position: absolute;
+    top: 24px; right: 32px;
+    text-align: right;
+  }
+
+  .hud-label {
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: #7b3fff;
+    text-transform: uppercase;
+    text-shadow: 0 0 8px #7b3fff;
+  }
+
+  .hud-value {
+    font-size: 38px;
+    font-weight: 900;
+    color: #e0c8ff;
+    text-shadow: 0 0 20px #a855f7, 0 0 40px #7b3fff;
+    line-height: 1;
+  }
+
+  #speedBox {
+    position: absolute;
+    bottom: 32px; left: 40px;
+  }
+
+  #speedArc {
+    width: 110px;
+    height: 110px;
+  }
+
+  #speedNum {
+    position: absolute;
+    bottom: 50px; left: 40px;
+    width: 110px;
+    text-align: center;
+    font-size: 22px;
+    font-weight: 700;
+    color: #00f5ff;
+    text-shadow: 0 0 16px #00f5ff;
+    pointer-events: none;
+  }
+
+  #speedUnit {
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: #00a8b5;
+    text-shadow: 0 0 6px #00f5ff;
+    display: block;
+    margin-top: 2px;
+  }
+
+  #laneIndicator {
+    position: absolute;
+    bottom: 38px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+  }
+
+  .lane-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    border: 1.5px solid #555;
+    transition: all 0.15s;
+  }
+
+  .lane-dot.active {
+    background: #00f5ff;
+    border-color: #00f5ff;
+    box-shadow: 0 0 10px #00f5ff;
+  }
+
+  /* ── OVERLAY SCREENS ── */
+  .screen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,10,0.88);
+    backdrop-filter: blur(6px);
+    z-index: 100;
+  }
+
+  .screen.hidden { display: none; }
+
+  .game-title {
+    font-size: clamp(42px, 7vw, 88px);
+    font-weight: 900;
+    letter-spacing: 6px;
+    background: linear-gradient(135deg, #a855f7, #00f5ff, #ff2d78);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 30px rgba(168,85,247,0.8));
+    text-align: center;
+    line-height: 1;
+    margin-bottom: 8px;
+  }
+
+  .game-sub {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 6px;
+    color: #555;
+    margin-bottom: 56px;
+    text-align: center;
+  }
+
+  .controls-grid {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 10px 24px;
+    margin-bottom: 52px;
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .ctrl-key {
+    background: rgba(120,60,255,0.15);
+    border: 1px solid rgba(120,60,255,0.4);
+    border-radius: 6px;
+    padding: 4px 12px;
+    color: #a855f7;
+    font-size: 12px;
+    text-align: center;
+    box-shadow: 0 0 8px rgba(120,60,255,0.2);
+  }
+
+  .ctrl-desc {
+    color: #888;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+  }
+
+  .btn-start {
+    font-family: 'Orbitron', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 5px;
+    padding: 18px 56px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    background: linear-gradient(135deg, #7b3fff, #00c6ff);
+    color: #fff;
+    text-transform: uppercase;
+    box-shadow: 0 0 30px rgba(123,63,255,0.6), 0 0 60px rgba(0,198,255,0.2);
+    transition: transform 0.15s, box-shadow 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-start::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, transparent 40%, rgba(255,255,255,0.15));
+  }
+
+  .btn-start:hover {
+    transform: scale(1.04);
+    box-shadow: 0 0 50px rgba(123,63,255,0.9), 0 0 80px rgba(0,198,255,0.4);
+  }
+
+  .btn-start:active { transform: scale(0.98); }
+
+  /* Game Over */
+  #gameoverScore {
+    font-size: 18px;
+    color: #888;
+    font-family: 'Share Tech Mono', monospace;
+    margin-bottom: 6px;
+    letter-spacing: 3px;
+  }
+
+  #gameoverValue {
+    font-size: 72px;
+    font-weight: 900;
+    color: #fff;
+    text-shadow: 0 0 30px #a855f7, 0 0 60px #7b3fff;
+    margin-bottom: 48px;
+    line-height: 1;
+  }
+
+  .crash-title {
+    font-size: clamp(32px, 5vw, 60px);
+    font-weight: 900;
+    letter-spacing: 4px;
+    color: #ff2d78;
+    text-shadow: 0 0 30px #ff2d78, 0 0 60px rgba(255,45,120,0.5);
+    margin-bottom: 10px;
+    text-align: center;
+  }
+
+  /* scanline fx */
+  .screen::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.15) 2px,
+      rgba(0,0,0,0.15) 4px
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .screen > * { position: relative; z-index: 2; }
+
+  /* flash effect */
+  #flash {
+    position: fixed;
+    inset: 0;
+    background: #ff2d78;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 200;
+    transition: opacity 0.05s;
+  }
+</style>
+</head>
+<body>
+
+<!-- Canvas -->
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="scoreBox">
+    <div class="hud-label">Score</div>
+    <div class="hud-value" id="scoreVal">0</div>
+  </div>
+
+  <div id="speedBox">
+    <svg id="speedArc" viewBox="0 0 110 110">
+      <circle cx="55" cy="55" r="46" fill="none" stroke="rgba(0,245,255,0.08)" stroke-width="8"/>
+      <circle id="speedRing" cx="55" cy="55" r="46" fill="none"
+        stroke="url(#speedGrad)" stroke-width="8"
+        stroke-linecap="round"
+        stroke-dasharray="289" stroke-dashoffset="289"
+        transform="rotate(-90 55 55)"/>
+      <defs>
+        <linearGradient id="speedGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#7b3fff"/>
+          <stop offset="100%" stop-color="#00f5ff"/>
+        </linearGradient>
+      </defs>
+    </svg>
+  </div>
+  <div id="speedNum">0<span id="speedUnit">km/h</span></div>
+
+  <div id="laneIndicator">
+    <div class="lane-dot" id="dot0"></div>
+    <div class="lane-dot" id="dot1"></div>
+    <div class="lane-dot" id="dot2"></div>
+  </div>
+</div>
+
+<!-- Start Screen -->
+<div class="screen" id="startScreen">
+  <div class="game-title">NEON DRIFT</div>
+  <div class="game-sub">NIGHT CITY RACER · 2049</div>
+  <div class="controls-grid">
+    <div class="ctrl-key">↑</div><div class="ctrl-desc">Accelerate</div>
+    <div class="ctrl-key">↓</div><div class="ctrl-desc">Brake</div>
+    <div class="ctrl-key">← →</div><div class="ctrl-desc">Change Lane</div>
+  </div>
+  <button class="btn-start" id="startBtn">IGNITE ENGINE</button>
+</div>
+
+<!-- Game Over Screen -->
+<div class="screen hidden" id="gameoverScreen">
+  <div class="crash-title">SYSTEM CRASH</div>
+  <div id="gameoverScore">FINAL SCORE</div>
+  <div id="gameoverValue">0</div>
+  <button class="btn-start" id="restartBtn">REBOOT</button>
+</div>
+
+<!-- Flash -->
+<div id="flash"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ════════════════════════════════════════════════════════════
+//  NEON DRIFT — Night City Racer
+//  Three.js r128  |  Cyberpunk racing game
+// ════════════════════════════════════════════════════════════
+
+// ── DOM refs ────────────────────────────────────────────────
+const canvas       = document.getElementById('gameCanvas');
+const hud          = document.getElementById('hud');
+const startScreen  = document.getElementById('startScreen');
+const gameoverScr  = document.getElementById('gameoverScreen');
+const scoreVal     = document.getElementById('scoreVal');
+const gameoverVal  = document.getElementById('gameoverValue');
+const speedRing    = document.getElementById('speedRing');
+const speedNum     = document.getElementById('speedNum').childNodes[0];
+const flash        = document.getElementById('flash');
+const dots         = [document.getElementById('dot0'), document.getElementById('dot1'), document.getElementById('dot2')];
+
+// ── Game State ───────────────────────────────────────────────
+let gameRunning  = false;
+let score        = 0;
+let distance     = 0;
+let baseSpeed    = 0.18;      // world units / frame
+let speed        = 0;
+let targetSpeed  = 0;
+let playerLane   = 1;         // 0=left, 1=center, 2=right
+let playerX      = 0;         // actual X (lerped)
+let targetX      = 0;
+let trafficPool  = [];
+let spawnTimer   = 0;
+let spawnInterval= 120;       // frames between spawns
+let frameCount   = 0;
+let keys         = {};
+
+// ── Lane positions ───────────────────────────────────────────
+const LANE_X = [-3.2, 0, 3.2];
+const ROAD_Z_SPAWN = -120;
+const ROAD_Z_KILL  =  20;
+const SEGMENT_LEN  = 40;      // road tile length
+
+// ── Three.js Setup ────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+renderer.toneMapping       = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+
+const scene  = new THREE.Scene();
+scene.background = new THREE.Color(0x02000f);
+scene.fog = new THREE.FogExp2(0x0a003f, 0.018);
+
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 400);
+camera.position.set(0, 5, 14);
+camera.lookAt(0, 0, -10);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// ── Lighting ─────────────────────────────────────────────────
+// Dim ambient for night feel
+const ambient = new THREE.AmbientLight(0x1a0040, 0.6);
+scene.add(ambient);
+
+// Overhead blue-purple fill
+const fillLight = new THREE.DirectionalLight(0x3311ff, 0.4);
+fillLight.position.set(0, 20, 10);
+scene.add(fillLight);
+
+// Player headlights
+function makeHeadlight(x) {
+  const l = new THREE.SpotLight(0xaaddff, 3, 50, Math.PI / 8, 0.4, 1.5);
+  l.position.set(x, 0.6, 0);
+  l.castShadow = true;
+  return l;
+}
+const hl1 = makeHeadlight(-0.7);
+const hl2 = makeHeadlight( 0.7);
+const hlTarget1 = new THREE.Object3D();
+const hlTarget2 = new THREE.Object3D();
+scene.add(hlTarget1, hlTarget2);
+
+// ── Materials ────────────────────────────────────────────────
+const roadMat = new THREE.MeshLambertMaterial({ color: 0x0a0a14 });
+const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const neonYellow = new THREE.MeshBasicMaterial({ color: 0xffee00 });
+
+const sidewalkMat = new THREE.MeshLambertMaterial({ color: 0x111118 });
+
+// Traffic car colors (neon palette)
+const trafficColors = [0xff2d78, 0x00f5ff, 0x7b3fff, 0x00ff99, 0xff6a00];
+
+// ── Build Road ────────────────────────────────────────────────
+const roadGroup = new THREE.Group();
+scene.add(roadGroup);
+
+const ROAD_WIDTH  = 12;
+const ROAD_TILES  = 12; // tiles to fill view
+
+function makeRoadTile(z) {
+  const g = new THREE.Group();
+
+  // road surface
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(ROAD_WIDTH, SEGMENT_LEN),
+    roadMat
+  );
+  road.rotation.x = -Math.PI / 2;
+  road.receiveShadow = true;
+  g.add(road);
+
+  // sidewalks
+  [-1, 1].forEach(side => {
+    const sw = new THREE.Mesh(
+      new THREE.BoxGeometry(4, 0.15, SEGMENT_LEN),
+      sidewalkMat
+    );
+    sw.position.set(side * (ROAD_WIDTH / 2 + 2), 0.075, 0);
+    g.add(sw);
+  });
+
+  // center dashes
+  for (let i = -SEGMENT_LEN/2; i < SEGMENT_LEN/2; i += 5) {
+    const dash1 = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 2), lineMat);
+    dash1.rotation.x = -Math.PI / 2;
+    dash1.position.set(-3.2, 0.01, i + 2.5);
+    g.add(dash1);
+
+    const dash2 = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 2), lineMat);
+    dash2.rotation.x = -Math.PI / 2;
+    dash2.position.set(3.2, 0.01, i + 2.5);
+    g.add(dash2);
+  }
+
+  // edge lines
+  [-ROAD_WIDTH/2, ROAD_WIDTH/2].forEach(ex => {
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.2, SEGMENT_LEN), neonYellow);
+    edge.rotation.x = -Math.PI / 2;
+    edge.position.set(ex, 0.01, 0);
+    g.add(edge);
+  });
+
+  g.position.z = z;
+  return g;
+}
+
+const roadTiles = [];
+for (let i = 0; i < ROAD_TILES; i++) {
+  const tile = makeRoadTile(-i * SEGMENT_LEN + SEGMENT_LEN);
+  roadTiles.push(tile);
+  roadGroup.add(tile);
+}
+
+// ── Street Lamps ─────────────────────────────────────────────
+const lampGroup = new THREE.Group();
+scene.add(lampGroup);
+const lampMat   = new THREE.MeshLambertMaterial({ color: 0x223344 });
+const lampHead  = new THREE.MeshLambertMaterial({ color: 0x8822ff });
+const lampGlow  = new THREE.MeshBasicMaterial({ color: 0x9933ff });
+
+function makeLamp(x, z) {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 5, 6), lampMat);
+  pole.position.y = 2.5;
+  g.add(pole);
+
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.08), lampMat);
+  arm.position.set(x > 0 ? -0.6 : 0.6, 5.1, 0);
+  g.add(arm);
+
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lampGlow);
+  bulb.position.set(x > 0 ? -1.2 : 1.2, 5.1, 0);
+  g.add(bulb);
+
+  // point light from lamp
+  const pl = new THREE.PointLight(0x8833ff, 2.5, 18, 2);
+  pl.position.set(x > 0 ? -1.2 : 1.2, 5, 0);
+  g.add(pl);
+
+  g.position.set(x, 0, z);
+  return g;
+}
+
+const LAMP_SPACING = 20;
+const LAMP_COUNT   = 30;
+const lampPool     = [];
+for (let i = 0; i < LAMP_COUNT; i++) {
+  const z = -(i * LAMP_SPACING) + 20;
+  const l1 = makeLamp(-8, z);
+  const l2 = makeLamp( 8, z);
+  lampPool.push(l1, l2);
+  lampGroup.add(l1, l2);
+}
+
+// ── Buildings ─────────────────────────────────────────────────
+const buildGroup = new THREE.Group();
+scene.add(buildGroup);
+
+function randColor() {
+  const palette = [0x0d0025, 0x0a001a, 0x050012, 0x00050f, 0x030015];
+  return palette[Math.floor(Math.random() * palette.length)];
+}
+
+function makeBuilding(x, z) {
+  const w = 4 + Math.random() * 6;
+  const h = 8 + Math.random() * 30;
+  const d = 4 + Math.random() * 6;
+
+  const geo  = new THREE.BoxGeometry(w, h, d);
+  const mat  = new THREE.MeshLambertMaterial({ color: randColor() });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, h / 2, z);
+  mesh.receiveShadow = true;
+  mesh.castShadow    = true;
+
+  // neon window strips
+  const neonColors = [0xff2d78, 0x00f5ff, 0x7b3fff, 0x00ff88];
+  const nc = neonColors[Math.floor(Math.random() * neonColors.length)];
+  const stripMat = new THREE.MeshBasicMaterial({ color: nc });
+  for (let row = 0; row < Math.floor(h / 3); row++) {
+    if (Math.random() < 0.5) continue;
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.8, 0.15), stripMat);
+    strip.position.set(0, -h/2 + row * 3 + 1.5, d/2 + 0.01);
+    mesh.add(strip);
+  }
+
+  return mesh;
+}
+
+const buildPool = [];
+for (let i = 0; i < 60; i++) {
+  const side = i % 2 === 0 ? -1 : 1;
+  const x    = side * (14 + Math.random() * 12);
+  const z    = -(i * 8) + 10;
+  const b    = makeBuilding(x, z);
+  buildPool.push(b);
+  buildGroup.add(b);
+}
+
+// ── Player Car (Rolls-Royce style) ────────────────────────────
+function makeCarBody(color, isPlayer) {
+  const g = new THREE.Group();
+
+  const bodyMat  = new THREE.MeshPhongMaterial({ color, shininess: 120 });
+  const glassMat = new THREE.MeshPhongMaterial({ color: 0x112244, transparent: true, opacity: 0.7, shininess: 200 });
+  const chromeMat= new THREE.MeshPhongMaterial({ color: 0xaaaacc, shininess: 300 });
+  const darkMat  = new THREE.MeshLambertMaterial({ color: 0x111111 });
+
+  // Main body — lower
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 4.5), bodyMat);
+  lower.position.y = 0.45;
+  lower.castShadow = true;
+  g.add(lower);
+
+  // Upper cabin
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.65, 2.2), bodyMat);
+  cabin.position.set(0, 1.0, -0.1);
+  cabin.castShadow = true;
+  g.add(cabin);
+
+  // Hood slope (front)
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 1.0), bodyMat);
+  hood.position.set(0, 0.73, 1.35);
+  g.add(hood);
+
+  // Windshield
+  const windshield = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.6), glassMat);
+  windshield.position.set(0, 0.97, 0.81);
+  windshield.rotation.x = -Math.PI / 6;
+  g.add(windshield);
+
+  // Rear window
+  const rearWin = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 0.5), glassMat);
+  rearWin.position.set(0, 0.97, -1.01);
+  rearWin.rotation.x = Math.PI / 6;
+  g.add(rearWin);
+
+  // Wheels
+  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 16);
+  const rimGeo   = new THREE.CylinderGeometry(0.18, 0.18, 0.23, 8);
+  const wheelMat = new THREE.MeshLambertMaterial({ color: 0x111111 });
+  const rimMat   = new THREE.MeshPhongMaterial({ color: 0x9999bb, shininess: 200 });
+
+  [[-1.12, 1.4], [1.12, 1.4], [-1.12, -1.4], [1.12, -1.4]].forEach(([wx, wz]) => {
+    const w = new THREE.Mesh(wheelGeo, wheelMat);
+    w.rotation.z = Math.PI / 2;
+    w.position.set(wx, 0.28, wz);
+    g.add(w);
+    const r = new THREE.Mesh(rimGeo, rimMat);
+    r.rotation.z = Math.PI / 2;
+    r.position.set(wx, 0.28, wz);
+    g.add(r);
+  });
+
+  // Chrome grille
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.3, 0.05), chromeMat);
+  grille.position.set(0, 0.45, 2.28);
+  g.add(grille);
+
+  // Headlights (player only glow)
+  if (isPlayer) {
+    const hlGeo = new THREE.BoxGeometry(0.35, 0.15, 0.08);
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xddeeff });
+    [-0.7, 0.7].forEach(hx => {
+      const hl = new THREE.Mesh(hlGeo, hlMat);
+      hl.position.set(hx, 0.55, 2.29);
+      g.add(hl);
+    });
+  }
+
+  // Taillights
+  const tlMat = new THREE.MeshBasicMaterial({ color: isPlayer ? 0xff0022 : 0xff2200 });
+  [-0.75, 0.75].forEach(tx => {
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.06), tlMat);
+    tl.position.set(tx, 0.55, -2.29);
+    g.add(tl);
+  });
+
+  return g;
+}
+
+// Player car
+const playerCar = makeCarBody(0x05050a, true);
+playerCar.add(hl1, hl2);
+hl1.target = hlTarget1;
+hl2.target = hlTarget2;
+scene.add(playerCar, hlTarget1, hlTarget2);
+
+// ── Traffic ───────────────────────────────────────────────────
+const MAX_TRAFFIC = 12;
+for (let i = 0; i < MAX_TRAFFIC; i++) {
+  const col = trafficColors[i % trafficColors.length];
+  const car = makeCarBody(col, false);
+  car.visible = false;
+  car.userData = { active: false, lane: 0, speed: 0 };
+  trafficPool.push(car);
+  scene.add(car);
+}
+
+function spawnTraffic() {
+  const car = trafficPool.find(c => !c.userData.active);
+  if (!car) return;
+  const lane = Math.floor(Math.random() * 3);
+  car.userData.active = true;
+  car.userData.lane   = lane;
+  car.userData.speed  = speed * (0.3 + Math.random() * 0.4); // slower than player
+  car.position.set(LANE_X[lane], 0, ROAD_Z_SPAWN);
+  car.rotation.y = Math.PI; // facing player
+  car.visible = true;
+}
+
+function resetTraffic() {
+  trafficPool.forEach(c => {
+    c.visible = false;
+    c.userData.active = false;
+  });
+}
+
+// ── Stars ─────────────────────────────────────────────────────
+const starGeo = new THREE.BufferGeometry();
+const starPos = [];
+for (let i = 0; i < 800; i++) {
+  starPos.push((Math.random() - 0.5) * 300, 20 + Math.random() * 80, (Math.random() - 0.5) * 400);
+}
+starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.2 }));
+scene.add(stars);
+
+// ── Camera follow ─────────────────────────────────────────────
+const camOffset  = new THREE.Vector3(0, 5.5, 13);
+const camLookAt  = new THREE.Vector3();
+let   camCurPos  = new THREE.Vector3(0, 5.5, 13);
+
+// ── Input ─────────────────────────────────────────────────────
+document.addEventListener('keydown', e => { keys[e.code] = true;  e.preventDefault(); });
+document.addEventListener('keyup',   e => { keys[e.code] = false; });
+
+// Lane change debounce
+let laneChangeCooldown = 0;
+
+function handleInput() {
+  // Accelerate / Brake
+  if (keys['ArrowUp'])   targetSpeed = Math.min(speed + 0.008, baseSpeed + 0.5);
+  else if (keys['ArrowDown']) targetSpeed = Math.max(speed - 0.012, 0.04);
+  else targetSpeed = baseSpeed;
+
+  // Lane change
+  if (laneChangeCooldown > 0) { laneChangeCooldown--; return; }
+
+  if (keys['ArrowLeft'] && playerLane > 0) {
+    playerLane--;
+    laneChangeCooldown = 22;
+  }
+  if (keys['ArrowRight'] && playerLane < 2) {
+    playerLane++;
+    laneChangeCooldown = 22;
+  }
+}
+
+// ── Collision ─────────────────────────────────────────────────
+function checkCollisions() {
+  const px = playerCar.position.x;
+  const pz = playerCar.position.z;
+
+  for (const car of trafficPool) {
+    if (!car.userData.active) continue;
+    const dx = Math.abs(px - car.position.x);
+    const dz = Math.abs(pz - car.position.z);
+    if (dx < 1.8 && dz < 3.2) return true; // hit!
+  }
+  return false;
+}
+
+// ── Game Loop ─────────────────────────────────────────────────
+let lastTime = 0;
+
+function updateHUD() {
+  const kmh = Math.round(speed * 500);
+  speedNum.textContent = kmh;
+
+  // Speed ring: 289 = full circle circumference
+  const frac = Math.min(speed / (baseSpeed + 0.5), 1);
+  speedRing.style.strokeDashoffset = 289 - frac * 250;
+
+  scoreVal.textContent = Math.floor(score);
+
+  // Lane dots
+  dots.forEach((d, i) => {
+    d.classList.toggle('active', i === playerLane);
+  });
+}
+
+function resetGame() {
+  score        = 0;
+  distance     = 0;
+  baseSpeed    = 0.18;
+  speed        = 0.18;
+  targetSpeed  = 0.18;
+  playerLane   = 1;
+  playerX      = LANE_X[1];
+  targetX      = LANE_X[1];
+  frameCount   = 0;
+  spawnTimer   = 0;
+  spawnInterval= 120;
+
+  playerCar.position.set(LANE_X[1], 0, 0);
+  resetTraffic();
+
+  // reset road tiles
+  roadTiles.forEach((t, i) => { t.position.z = -i * SEGMENT_LEN + SEGMENT_LEN; });
+
+  // reset lamps
+  lampPool.forEach((l, i) => { l.position.z = -(Math.floor(i / 2) * LAMP_SPACING) + 20; });
+
+  // reset buildings
+  buildPool.forEach((b, i) => {
+    const side = i % 2 === 0 ? -1 : 1;
+    b.position.z = -(i * 8) + 10;
+  });
+
+  camCurPos.set(0, 5.5, 13);
+  camera.position.copy(camCurPos);
+}
+
+function gameOver() {
+  gameRunning = false;
+  hud.style.display = 'none';
+
+  // Flash red
+  flash.style.opacity = '0.6';
+  setTimeout(() => { flash.style.opacity = '0'; }, 300);
+
+  gameoverVal.textContent = Math.floor(score);
+  gameoverScr.classList.remove('hidden');
+}
+
+function gameLoop(timestamp) {
+  if (!gameRunning) return;
+  requestAnimationFrame(gameLoop);
+
+  const delta = Math.min((timestamp - lastTime) / 16.67, 3); // cap delta
+  lastTime = timestamp;
+  frameCount++;
+
+  // ── Input
+  handleInput();
+
+  // ── Speed
+  speed = speed + (targetSpeed - speed) * 0.06;
+  baseSpeed = Math.min(baseSpeed + 0.00004, 0.55); // ramp up over time
+
+  // ── Player X (smooth lane lerp)
+  targetX = LANE_X[playerLane];
+  playerX = playerX + (targetX - playerX) * 0.12;
+  playerCar.position.x = playerX;
+
+  // Tilt car on lane change
+  playerCar.rotation.z = (targetX - playerX) * 0.06;
+
+  // ── Distance / Score
+  distance += speed;
+  score    += speed * 10;
+
+  // ── Road recycling (scroll toward camera)
+  roadTiles.forEach(tile => {
+    tile.position.z += speed * 60;
+    if (tile.position.z > ROAD_Z_KILL + SEGMENT_LEN) {
+      tile.position.z -= ROAD_TILES * SEGMENT_LEN;
+    }
+  });
+
+  // ── Lamp recycling
+  lampPool.forEach(lamp => {
+    lamp.position.z += speed * 60;
+    if (lamp.position.z > 30) {
+      lamp.position.z -= LAMP_COUNT / 2 * LAMP_SPACING;
+    }
+  });
+
+  // ── Building recycling
+  buildPool.forEach((b, i) => {
+    b.position.z += speed * 60;
+    if (b.position.z > 30) {
+      const side = i % 2 === 0 ? -1 : 1;
+      b.position.z -= buildPool.length * 8;
+    }
+  });
+
+  // ── Traffic spawn
+  spawnTimer++;
+  if (spawnTimer >= spawnInterval) {
+    spawnTraffic();
+    spawnTimer = 0;
+    spawnInterval = Math.max(40, spawnInterval - 0.5);
+  }
+
+  // ── Traffic update
+  trafficPool.forEach(car => {
+    if (!car.userData.active) return;
+    car.position.z += (speed + car.userData.speed) * 60 * 0.016;
+    if (car.position.z > ROAD_Z_KILL + 5) {
+      car.visible = false;
+      car.userData.active = false;
+    }
+  });
+
+  // ── Headlight targets
+  hlTarget1.position.set(playerX - 0.7, 0, playerCar.position.z - 30);
+  hlTarget2.position.set(playerX + 0.7, 0, playerCar.position.z - 30);
+  hl1.position.set(playerX - 0.7, 0.8, playerCar.position.z + 2);
+  hl2.position.set(playerX + 0.7, 0.8, playerCar.position.z + 2);
+
+  // ── Camera
+  const desiredCamPos = new THREE.Vector3(
+    playerX * 0.3 + camOffset.x,
+    camOffset.y,
+    playerCar.position.z + camOffset.z
+  );
+  camCurPos.lerp(desiredCamPos, 0.08);
+  camera.position.copy(camCurPos);
+  camLookAt.set(playerX * 0.2, 0.5, playerCar.position.z - 20);
+  camera.lookAt(camLookAt);
+
+  // ── Collision
+  if (checkCollisions()) {
+    gameOver();
+    renderer.render(scene, camera);
+    return;
+  }
+
+  // ── HUD
+  updateHUD();
+
+  renderer.render(scene, camera);
+}
+
+// ── Buttons ───────────────────────────────────────────────────
+document.getElementById('startBtn').addEventListener('click', () => {
+  startScreen.classList.add('hidden');
+  hud.style.display = 'block';
+  resetGame();
+  gameRunning = true;
+  lastTime = performance.now();
+  requestAnimationFrame(gameLoop);
+});
+
+document.getElementById('restartBtn').addEventListener('click', () => {
+  gameoverScr.classList.add('hidden');
+  hud.style.display = 'block';
+  resetGame();
+  gameRunning = true;
+  lastTime = performance.now();
+  requestAnimationFrame(gameLoop);
+});
+
+// ── Initial render of start screen ───────────────────────────
+(function idleRender() {
+  if (gameRunning) return;
+  requestAnimationFrame(idleRender);
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>
